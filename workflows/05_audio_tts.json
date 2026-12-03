@@ -84,10 +84,10 @@
       },
       "widgets_values": [
         "Hello from Runware. This is a text to speech demo.",
-        "English_expressive_narrator",
-        "Auto",
-        1,
+        "eve",
+        "en",
         0,
+        1,
         0,
         ""
       ]
