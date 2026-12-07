@@ -24,3 +24,38 @@ jobs:
         uses: Comfy-Org/publish-node-action@v1
         with:
           personal_access_token: ${{ secrets.REGISTRY_ACCESS_TOKEN }}
+
+  github-release:
+    # After the registry, never before: a release announcing a version that
+    # failed to publish points at nothing installable. Its own job so the
+    # publishing job keeps read-only contents.
+    needs: publish-node
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create the release from the changelog
+        # The version's "## X.Y.Z" section of CHANGELOG.md, up to the next one.
+        # The build repo's tests fail a version bump without a section.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
+          notes=$(VERSION="$version" python3 -c '
+          import os, re
+          text = open("CHANGELOG.md").read()
+          heading = re.search(rf"^## {re.escape(os.environ["VERSION"])}\s*$", text, re.MULTILINE)
+          rest = text[heading.end():]
+          following = re.search(r"^## ", rest, re.MULTILINE)
+          print((rest if following is None else rest[: following.start()]).strip())
+          ')
+          tag="v$version"
+          # Idempotent, so re-running the workflow, or a push that changes
+          # pyproject.toml without a new version, updates the release instead.
+          if gh release view "$tag" >/dev/null 2>&1; then
+            printf '%s\n' "$notes" | gh release edit "$tag" --notes-file -
+          else
+            printf '%s\n' "$notes" | gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" --notes-file - --latest
+          fi
