@@ -1,11 +1,11 @@
 [project]
 name = "ComfyUI-Runware"
-version = "3.0.0"
+version = "3.1.0"
 description = "Every Runware model as a ComfyUI node: image, video, audio, 3D, and text generation in the cloud."
 license = "MIT"
 requires-python = ">=3.11"
 dependencies = [
-    "runware-sdk>=2.1.0,<3",
+    "runware-sdk>=2.4.0,<3",
     "pillow",
 ]
 
