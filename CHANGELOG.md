@@ -1,5 +1,33 @@
 # Changelog
 
+## 3.1.0
+
+### Added
+
+- Nodes for these models:
+  - FLUX 3.1 Image (`bfl:flux@3.1-image`)
+  - Gemini Nano Banana 3 (`google:gemini-nano-banana@3`)
+  - HappyWan (`alibaba:happywan@0`)
+  - HappyWan Prime (`alibaba:happywan@prime`)
+  - LTX Compositing (`lightricks:ltx@compositing`)
+  - LTX Shot Edit (`lightricks:ltx@shot-edit`)
+  - Nano Banana (`google:4@1`)
+  - PixVerse V6 Max (`pixverse:pixverse@6-max`)
+  - Recraft Background Remover (`recraft:remove-background@0`)
+
+### Changed
+
+- The nodes need `runware-sdk` 2.4 or later. When the API answers that a model is overloaded, the retry waits as long as the API asks.
+- Existing models pick up the latest parameters, ranges and defaults. MiniMax Speech 2.8 takes `volume`, `speed`, `pitch` and `emotion` from Runware Speech.
+
+### Removed
+
+- Nodes for these models:
+  - Gemini Omni Flash 1.1 (`google:gemini@omni-flash-1.1`), removed on December 3, 2026
+- Nodes for these custom model architectures:
+  - Krea 2 Raw (custom model) (`krea-2-raw-oss`)
+  - Krea 2 Turbo (custom model) (`krea-2-turbo-oss`)
+
 ## 3.0.0
 
 ### Added
