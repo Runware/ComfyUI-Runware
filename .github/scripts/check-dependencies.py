@@ -25,9 +25,11 @@ def check(requirement: str, source: str, allowed: set[str]) -> list[str]:
     name = normalize(match.group())
     if name not in allowed:
         errors.append(f"{source}: {name} is not in .github/allowed-dependencies.txt")
-    # A direct reference ("name @ url") or any URL installs from outside PyPI.
-    if "@" in requirement.split(";")[0] or "://" in requirement:
-        errors.append(f"{source}: {requirement!r} installs from a URL, not from PyPI")
+    # A direct reference ("name @ url"), a URL or a path ("pillow/other", which pip
+    # installs as a local project) installs from outside PyPI.
+    spec = requirement.split(";")[0]
+    if "@" in spec or "://" in requirement or "/" in spec or "\\" in spec:
+        errors.append(f"{source}: {requirement!r} installs from a URL or a path, not from PyPI")
     return errors
 
 
@@ -50,7 +52,12 @@ def main() -> int:
             continue
         errors += check(line, source, allowed)
 
-    project = tomllib.loads(Path("pyproject.toml").read_text()).get("project", {})
+    pyproject = tomllib.loads(Path("pyproject.toml").read_text())
+    # pip installs these to build the project, before any of the rest.
+    for requirement in pyproject.get("build-system", {}).get("requires", []):
+        errors += check(requirement, "pyproject.toml build-system.requires", allowed)
+
+    project = pyproject.get("project", {})
     for requirement in project.get("dependencies", []):
         errors += check(requirement, "pyproject.toml dependencies", allowed)
     for group, requirements in project.get("optional-dependencies", {}).items():
