@@ -46,9 +46,11 @@ def main() -> int:
         if not line:
             continue
         source = f"requirements.txt:{number}"
-        # Options such as --index-url or -r change where packages come from.
-        if line.startswith("-"):
-            errors.append(f"{source}: the option {line!r} is not allowed")
+        # Options, on their own line (--index-url, -r) or after a name (--editable),
+        # change where packages come from. pip also expands ${VAR} in this file, so
+        # the name it installs can differ from the one read here.
+        if "$" in line or any(token.startswith("-") for token in line.split()):
+            errors.append(f"{source}: {line!r} has an option or a variable, which is not allowed")
             continue
         errors += check(line, source, allowed)
 
