@@ -1,0 +1,24 @@
+name: Dependencies
+
+# Fails a change that makes pyproject.toml or requirements.txt install a package
+# outside .github/allowed-dependencies.txt.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  allowlist:
+    name: dependency allowlist
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      # The runner's python3 has tomllib, so there is nothing to install.
+      - name: Check dependencies against the allowlist
+        run: python3 .github/scripts/check-dependencies.py

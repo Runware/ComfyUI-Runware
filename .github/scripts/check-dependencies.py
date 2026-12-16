@@ -1,0 +1,66 @@
+"""Fails when pyproject.toml or requirements.txt names a package outside
+.github/allowed-dependencies.txt, or installs one from anywhere but PyPI.
+
+Both files decide what installs on the machines of the people who use the node
+pack, so a new dependency goes through a change to the allowlist under .github/.
+"""
+
+import re
+import sys
+import tomllib
+from pathlib import Path
+
+NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+
+
+def normalize(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def check(requirement: str, source: str, allowed: set[str]) -> list[str]:
+    match = NAME.match(requirement.strip())
+    if not match:
+        return [f"{source}: no package name in {requirement!r}"]
+    errors = []
+    name = normalize(match.group())
+    if name not in allowed:
+        errors.append(f"{source}: {name} is not in .github/allowed-dependencies.txt")
+    # A direct reference ("name @ url") or any URL installs from outside PyPI.
+    if "@" in requirement.split(";")[0] or "://" in requirement:
+        errors.append(f"{source}: {requirement!r} installs from a URL, not from PyPI")
+    return errors
+
+
+def main() -> int:
+    allowed = {
+        normalize(line.strip())
+        for line in Path(".github/allowed-dependencies.txt").read_text().splitlines()
+        if line.strip() and not line.startswith("#")
+    }
+    errors = []
+
+    for number, line in enumerate(Path("requirements.txt").read_text().splitlines(), 1):
+        line = line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        source = f"requirements.txt:{number}"
+        # Options such as --index-url or -r change where packages come from.
+        if line.startswith("-"):
+            errors.append(f"{source}: the option {line!r} is not allowed")
+            continue
+        errors += check(line, source, allowed)
+
+    project = tomllib.loads(Path("pyproject.toml").read_text()).get("project", {})
+    for requirement in project.get("dependencies", []):
+        errors += check(requirement, "pyproject.toml dependencies", allowed)
+    for group, requirements in project.get("optional-dependencies", {}).items():
+        for requirement in requirements:
+            errors += check(requirement, f"pyproject.toml optional-dependencies.{group}", allowed)
+
+    for error in errors:
+        print(f"::error::{error}")
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

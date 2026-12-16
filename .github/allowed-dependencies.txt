@@ -1,0 +1,6 @@
+# The packages pyproject.toml and requirements.txt may name. Each one installs on the
+# machines of the people who use the node pack, so a new one is added here, under .github/.
+runware-sdk
+pillow
+soundfile
+pytest
