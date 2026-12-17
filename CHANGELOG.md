@@ -47,7 +47,7 @@
   - P-Video-2-Pro-Lipsync (`prunaai:p-video@2-pro-lipsync`)
   - Seedance 2.5 Flash (`bytedance:seedance@2.5-flash`)
   - Seedream 5.5 (`bytedance:seedream@5.5`)
-- A `safety.blockContent` toggle on every model that takes `safety`. It moderates the prompt and input images before generation, and a flagged request is rejected with no charge.
+- A `safety.blockContent` toggle on every model that takes `safety`. It moderates the prompt, input images and input videos before generation, and a flagged request is rejected with no charge.
 
 ### Changed
 
