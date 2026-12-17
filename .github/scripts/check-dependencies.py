@@ -1,8 +1,12 @@
-"""Fails when pyproject.toml or requirements.txt names a package outside
-.github/allowed-dependencies.txt, or installs one from anywhere but PyPI.
+"""Fails unless every requirement in pyproject.toml and requirements.txt names a
+package from .github/allowed-dependencies.txt, written in a plain form that pip
+reads the same way this script does.
 
 Both files decide what installs on the machines of the people who use the node
 pack, so a new dependency goes through a change to the allowlist under .github/.
+Anything outside the plain form fails instead of being interpreted here: URLs,
+paths, options, variables, inline comments, line continuations, encoding
+declarations and dynamic dependencies.
 """
 
 import re
@@ -10,26 +14,71 @@ import sys
 import tomllib
 from pathlib import Path
 
-NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+SPECIFIER = r"\s*(?:===|==|!=|~=|<=|>=|<|>)\s*[0-9][0-9A-Za-z.*]*"
+# A name, optional [extras], optional version specifiers and an optional marker
+# made of plain words, operators and quoted strings.
+REQUIREMENT = re.compile(
+    r"(?P<name>[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)"
+    r"(?:\s*\[\s*[A-Za-z0-9._-]+(?:\s*,\s*[A-Za-z0-9._-]+)*\s*\])?"
+    rf"(?:{SPECIFIER}(?:\s*,{SPECIFIER})*)?"
+    r"(?:\s*;\s*[A-Za-z0-9_.<>=!~'\" ()-]+)?\s*"
+)
+# PEP 263, which pip honors in a requirements file.
+CODING = re.compile(r"coding[:=]")
 
 
 def normalize(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
-def check(requirement: str, source: str, allowed: set[str]) -> list[str]:
-    match = NAME.match(requirement.strip())
+def check(requirement: object, source: str, allowed: set[str]) -> list[str]:
+    match = REQUIREMENT.fullmatch(requirement) if isinstance(requirement, str) else None
     if not match:
-        return [f"{source}: no package name in {requirement!r}"]
-    errors = []
-    name = normalize(match.group())
+        return [f"{source}: {requirement!r} is not a plain requirement"]
+    name = normalize(match.group("name"))
     if name not in allowed:
-        errors.append(f"{source}: {name} is not in .github/allowed-dependencies.txt")
-    # A direct reference ("name @ url"), a URL or a path ("pillow/other", which pip
-    # installs as a local project) installs from outside PyPI.
-    spec = requirement.split(";")[0]
-    if "@" in spec or "://" in requirement or "/" in spec or "\\" in spec:
-        errors.append(f"{source}: {requirement!r} installs from a URL or a path, not from PyPI")
+        return [f"{source}: {name} is not in .github/allowed-dependencies.txt"]
+    return []
+
+
+def check_requirements_txt(allowed: set[str]) -> list[str]:
+    try:
+        text = Path("requirements.txt").read_bytes().decode("ascii")
+    except UnicodeDecodeError:
+        return ["requirements.txt: only ASCII is allowed"]
+    errors = []
+    for number, line in enumerate(text.splitlines(), 1):
+        source = f"requirements.txt:{number}"
+        line = line.strip()
+        if not line:
+            continue
+        if line.startswith("#"):
+            if CODING.search(line):
+                errors.append(f"{source}: encoding declarations are not allowed")
+            continue
+        errors += check(line, source, allowed)
+    return errors
+
+
+def check_pyproject(allowed: set[str]) -> list[str]:
+    pyproject = tomllib.loads(Path("pyproject.toml").read_text())
+    project = pyproject.get("project", {})
+    errors = []
+    dynamic = {"dependencies", "optional-dependencies"} & set(project.get("dynamic", []))
+    for field in sorted(dynamic):
+        errors.append(f"pyproject.toml: dynamic {field} are not allowed")
+
+    lists = {
+        "build-system.requires": pyproject.get("build-system", {}).get("requires", []),
+        "dependencies": project.get("dependencies", []),
+    }
+    for group, requirements in project.get("optional-dependencies", {}).items():
+        lists[f"optional-dependencies.{group}"] = requirements
+    for group, requirements in pyproject.get("dependency-groups", {}).items():
+        lists[f"dependency-groups.{group}"] = requirements
+    for field, requirements in lists.items():
+        for requirement in requirements:
+            errors += check(requirement, f"pyproject.toml {field}", allowed)
     return errors
 
 
@@ -39,33 +88,7 @@ def main() -> int:
         for line in Path(".github/allowed-dependencies.txt").read_text().splitlines()
         if line.strip() and not line.startswith("#")
     }
-    errors = []
-
-    for number, line in enumerate(Path("requirements.txt").read_text().splitlines(), 1):
-        line = line.split("#", 1)[0].strip()
-        if not line:
-            continue
-        source = f"requirements.txt:{number}"
-        # Options, on their own line (--index-url, -r) or after a name (--editable),
-        # change where packages come from. pip also expands ${VAR} in this file, so
-        # the name it installs can differ from the one read here.
-        if "$" in line or any(token.startswith("-") for token in line.split()):
-            errors.append(f"{source}: {line!r} has an option or a variable, which is not allowed")
-            continue
-        errors += check(line, source, allowed)
-
-    pyproject = tomllib.loads(Path("pyproject.toml").read_text())
-    # pip installs these to build the project, before any of the rest.
-    for requirement in pyproject.get("build-system", {}).get("requires", []):
-        errors += check(requirement, "pyproject.toml build-system.requires", allowed)
-
-    project = pyproject.get("project", {})
-    for requirement in project.get("dependencies", []):
-        errors += check(requirement, "pyproject.toml dependencies", allowed)
-    for group, requirements in project.get("optional-dependencies", {}).items():
-        for requirement in requirements:
-            errors += check(requirement, f"pyproject.toml optional-dependencies.{group}", allowed)
-
+    errors = check_requirements_txt(allowed) + check_pyproject(allowed)
     for error in errors:
         print(f"::error::{error}")
     return 1 if errors else 0
