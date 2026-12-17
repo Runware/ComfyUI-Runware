@@ -14,14 +14,27 @@ import sys
 import tomllib
 from pathlib import Path
 
-SPECIFIER = r"\s*(?:===|==|!=|~=|<=|>=|<|>)\s*[0-9][0-9A-Za-z.*]*"
-# A name, optional [extras], optional version specifiers and an optional marker
-# made of plain words, operators and quoted strings.
+# PEP 440, epoch (1!) and local label (+vendor.1) included.
+VERSION = r"[0-9][0-9A-Za-z.*+!]*"
+SPECIFIER = rf"\s*(?:===|==|!=|~=|<=|>=|<|>)\s*{VERSION}"
+MARKER_VARIABLE = (
+    r"(?:python_version|python_full_version|os_name|sys_platform|platform_release"
+    r"|platform_system|platform_version|platform_machine|platform_python_implementation"
+    r"|implementation_name|implementation_version|extra)"
+)
+# Quoted values have no spaces: pip splits a line on whitespace and reads any
+# token that starts with - as an option, inside quotes or not.
+MARKER_ATOM = (
+    rf"{MARKER_VARIABLE}\s*(?:===|==|!=|~=|<=|>=|<|>|not in|in)\s*"
+    r"(?:\"[A-Za-z0-9._*+!-]*\"|'[A-Za-z0-9._*+!-]*')"
+)
+MARKER = rf"{MARKER_ATOM}(?:\s+(?:and|or)\s+{MARKER_ATOM})*"
+# A name, optional [extras], optional version specifiers and an optional marker.
 REQUIREMENT = re.compile(
     r"(?P<name>[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)"
     r"(?:\s*\[\s*[A-Za-z0-9._-]+(?:\s*,\s*[A-Za-z0-9._-]+)*\s*\])?"
     rf"(?:{SPECIFIER}(?:\s*,{SPECIFIER})*)?"
-    r"(?:\s*;\s*[A-Za-z0-9_.<>=!~'\" ()-]+)?\s*"
+    rf"(?:\s*;\s*{MARKER})?\s*"
 )
 # PEP 263, which pip honors in a requirements file.
 CODING = re.compile(r"coding[:=]")
