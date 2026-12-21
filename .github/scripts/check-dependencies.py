@@ -29,10 +29,12 @@ MARKER_ATOM = (
     r"(?:\"[A-Za-z0-9._*+!-]*\"|'[A-Za-z0-9._*+!-]*')"
 )
 MARKER = rf"{MARKER_ATOM}(?:\s+(?:and|or)\s+{MARKER_ATOM})*"
+# Starts and ends with a letter or a digit, so an extra cannot read as an option.
+NAME = r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?"
 # A name, optional [extras], optional version specifiers and an optional marker.
 REQUIREMENT = re.compile(
-    r"(?P<name>[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)"
-    r"(?:\s*\[\s*[A-Za-z0-9._-]+(?:\s*,\s*[A-Za-z0-9._-]+)*\s*\])?"
+    rf"(?P<name>{NAME})"
+    rf"(?:\s*\[\s*{NAME}(?:\s*,\s*{NAME})*\s*\])?"
     rf"(?:{SPECIFIER}(?:\s*,{SPECIFIER})*)?"
     rf"(?:\s*;\s*{MARKER})?\s*"
 )
