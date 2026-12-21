@@ -4,7 +4,7 @@
 
 /.github/ @Runware/devops
 
-/workflows/
+/workflows/*.json
 /nodes.json
 /pyproject.toml
 /requirements.txt
