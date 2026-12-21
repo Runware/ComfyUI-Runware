@@ -732,6 +732,12 @@ _EXTRA_NODES = {
 }
 
 
+def _declared_inputs(input_types: dict[str, Any]) -> dict[str, Any]:
+    """The catalog only declares inputs the user sees. ComfyUI fills a "hidden" one with the
+    user's Comfy account token, which the node would then send in its request."""
+    return {k: input_types[k] for k in ("required", "optional") if k in input_types}
+
+
 def _build() -> tuple[dict[str, Any], dict[str, str]]:
     classes: dict[str, Any] = {k: v[0] for k, v in _EXTRA_NODES.items()}
     names: dict[str, str] = {k: v[1] for k, v in _EXTRA_NODES.items()}
@@ -747,7 +753,7 @@ def _build() -> tuple[dict[str, Any], dict[str, str]]:
             "MODEL": spec["model"],
             "TASK_TYPE": task_type,
             "PARAM_PLAN": spec["param_plan"],
-            "_INPUT_TYPES": spec["input_types"],
+            "_INPUT_TYPES": _declared_inputs(spec["input_types"]),
             "_SOCKET_FIELDS": _socket_fields_from_inputs(spec["input_types"]),
             "RETURN_TYPES": rtypes,
             "RETURN_NAMES": rnames,
@@ -763,7 +769,7 @@ def _build() -> tuple[dict[str, Any], dict[str, str]]:
             "MODEL": spec.get("default_model", ""),  # the model widget overrides this per run
             "TASK_TYPE": task_type,
             "PARAM_PLAN": spec["param_plan"],
-            "_INPUT_TYPES": spec["input_types"],
+            "_INPUT_TYPES": _declared_inputs(spec["input_types"]),
             "_SOCKET_FIELDS": _socket_fields_from_inputs(spec["input_types"]),
             "RETURN_TYPES": rtypes,
             "RETURN_NAMES": rnames,
@@ -772,7 +778,7 @@ def _build() -> tuple[dict[str, Any], dict[str, str]]:
         names[key] = spec["name"]
 
     for b in data.get("builders", []):
-        input_types = b["input_types"]
+        input_types = _declared_inputs(b["input_types"])
         slot, typ = b["slot"], b["type"]
         if b["is_array"]:  # stackable features chain through a same-typed input
             input_types.setdefault("optional", {})[slot] = (typ,)
