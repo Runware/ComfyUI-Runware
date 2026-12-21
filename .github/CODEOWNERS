@@ -1,1 +1,12 @@
-* @felixsanz
+# Everything needs a review by default. A path listed without an owner merges
+# without one, and the last matching line wins.
+* @Runware/runware-tooling
+
+/.github/ @Runware/devops
+
+/workflows/
+/nodes.json
+/pyproject.toml
+/requirements.txt
+/CHANGELOG.md
+/README.md
