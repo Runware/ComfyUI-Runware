@@ -14,8 +14,9 @@ import sys
 import tomllib
 from pathlib import Path
 
-# PEP 440, epoch (1!) and local label (+vendor.1) included.
-VERSION = r"[0-9][0-9A-Za-z.*+!]*"
+# PEP 440, epoch (1!), local label (+vendor.1) and the spellings it normalizes
+# (v1.0, 1.0-1, 1.0_rc1) included.
+VERSION = r"v?[0-9][0-9A-Za-z.*+!_-]*"
 SPECIFIER = rf"\s*(?:===|==|!=|~=|<=|>=|<|>)\s*{VERSION}"
 MARKER_VARIABLE = (
     r"(?:python_version|python_full_version|os_name|sys_platform|platform_release"
@@ -36,7 +37,8 @@ REQUIREMENT = re.compile(
     rf"(?P<name>{NAME})"
     rf"(?:\s*\[\s*{NAME}(?:\s*,\s*{NAME})*\s*\])?"
     rf"(?:{SPECIFIER}(?:\s*,{SPECIFIER})*)?"
-    rf"(?:\s*;\s*{MARKER})?\s*"
+    rf"(?:\s*;\s*{MARKER})?\s*",
+    re.ASCII,
 )
 # PEP 263, which pip honors in a requirements file.
 CODING = re.compile(r"coding[:=]")
@@ -76,7 +78,7 @@ def check_requirements_txt(allowed: set[str]) -> list[str]:
 
 
 def check_pyproject(allowed: set[str]) -> list[str]:
-    pyproject = tomllib.loads(Path("pyproject.toml").read_text())
+    pyproject = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))
     project = pyproject.get("project", {})
     errors = []
     dynamic = {"dependencies", "optional-dependencies"} & set(project.get("dynamic", []))
