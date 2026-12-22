@@ -655,7 +655,7 @@ app.registerExtension({
         const onConfigure = nodeType.prototype.onConfigure;
         nodeType.prototype.onConfigure = function () {
             const r = onConfigure?.apply(this, arguments);
-            try { rwSync(this); } catch (e) { console.error("[Runware] layout error", e); }
+            try { rwConvertToggledNumbers(this, defs); rwSync(this); } catch (e) { console.error("[Runware] layout error", e); }
             return r;
         };
     },
