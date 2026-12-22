@@ -504,15 +504,16 @@ function rwSync(node) {
     if (!node.widgets) return;
     const byName = {};
     for (const w of node.widgets) byName[w.name] = w;
+    const defHidden = rwDefHiddenWidgets(node);
     const offParents = node.widgets
-        .filter((w) => w.type === "toggle" && !byName[w.name + "_value"] && !w.value)
+        .filter((w) => w.type === "toggle" && !defHidden.has(w) && !byName[w.name + "_value"] && !w.value)
         .map((w) => w.name);
     // A `size` dropdown set to a resolution tier sends that instead of width/height, so
     // hide the (now ignored) dimension widgets on the free-dimension models that keep them.
     const size = byName["size"];
     const sizeHidesDims = size && typeof size.value === "string" && size.value.endsWith("(from input)");
     for (const w of node.widgets) {
-        if (w.type === "rw_header") continue;
+        if (w.type === "rw_header" || defHidden.has(w)) continue;
         let hidden = offParents.some((p) => w.name !== p && w.name.startsWith(p));
         if (!hidden && sizeHidesDims && (w.name === "width" || w.name === "height")) hidden = true;
         if (!hidden && w.name.endsWith("_value")) {
@@ -638,6 +639,47 @@ app.registerExtension({
         nodeType.prototype.onConfigure = function () {
             const r = onConfigure?.apply(this, arguments);
             try { rwSync(this); } catch (e) { console.error("[Runware] layout error", e); }
+            return r;
+        };
+    },
+});
+
+// ------------------------------------------------------------------ hidden inputs
+
+// A widget the last release shipped and the model has since lost stays on the node, so a workflow
+// saved by position loads every value after it into the right widget. The generator declares it
+// `hidden` and the node never sends it. Older frontends copy `hidden` only to `widget.options`,
+// which the canvas ignores, so hide it here too, along with a linked control_after_generate.
+function rwDefHiddenWidgets(node) {
+    const out = new Set();
+    const names = node._rwDefHidden;
+    if (!names || !node.widgets) return out;
+    for (const w of node.widgets) {
+        if (!names.has(w.name)) continue;
+        out.add(w);
+        for (const linked of w.linkedWidgets || []) out.add(linked);
+    }
+    return out;
+}
+
+app.registerExtension({
+    name: "Runware.HiddenInputs",
+    beforeRegisterNodeDef(nodeType, nodeData) {
+        if (!/^Runware(_|Build_|Arch_)/.test(nodeData?.name || "")) return;
+        const defs = { ...(nodeData.input?.required || {}), ...(nodeData.input?.optional || {}) };
+        const names = new Set(Object.keys(defs).filter((k) => Array.isArray(defs[k]) && defs[k][1]?.hidden === true));
+        if (!names.size) return;
+        nodeType.prototype._rwDefHidden = names;
+
+        const onCreated = nodeType.prototype.onNodeCreated;
+        nodeType.prototype.onNodeCreated = function () {
+            const r = onCreated?.apply(this, arguments);
+            try {
+                for (const w of rwDefHiddenWidgets(this)) rwHide(w);
+                rwResize(this);
+            } catch (e) {
+                console.error("[Runware] layout error", e);
+            }
             return r;
         };
     },
