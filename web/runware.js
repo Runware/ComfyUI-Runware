@@ -329,18 +329,22 @@ function rwSetComboWidget(node, name, values, keepOffList = true) {
     if (idx < 0) return;
     const old = node.widgets[idx];
     const cur = old.value == null ? "" : String(old.value);
-    const move = (w) => {
-        const at = node.widgets.indexOf(w);
-        if (at !== -1) node.widgets.splice(at, 1);
-        node.widgets.splice(idx, 1, w);
+    // Newer frontends rename a widget added next to one with its name to `<name>#1`, so drop the
+    // old one first. They also give the new one the old value, so set it again.
+    const swap = (type, value, options) => {
+        node.widgets.splice(idx, 1);
+        const w = node.addWidget(type, name, value, () => {}, options);
+        w.value = value;
+        node.widgets.splice(node.widgets.indexOf(w), 1);
+        node.widgets.splice(idx, 0, w);
         node.setDirtyCanvas(true, true);
     };
     if (Array.isArray(values) && values.length) {
         const vals = keepOffList && cur && !values.includes(cur) ? [cur, ...values] : values.slice();
         if (old.type === "combo" && String(old.options?.values) === String(vals)) return;  // unchanged
-        move(node.addWidget("combo", name, vals.includes(cur) ? cur : vals[0], () => {}, { values: vals }));
+        swap("combo", vals.includes(cur) ? cur : vals[0], { values: vals });
     } else if (old.type === "combo") {
-        move(node.addWidget("text", name, cur, () => {}));
+        swap("text", cur);
     }
 }
 
@@ -651,7 +655,7 @@ app.registerExtension({
         const onConfigure = nodeType.prototype.onConfigure;
         nodeType.prototype.onConfigure = function () {
             const r = onConfigure?.apply(this, arguments);
-            try { rwSync(this); } catch (e) { console.error("[Runware] layout error", e); }
+            try { rwConvertToggledNumbers(this, defs); rwSync(this); } catch (e) { console.error("[Runware] layout error", e); }
             return r;
         };
     },
@@ -728,8 +732,25 @@ function rwValuesFromPhantomSlots(node, values) {
 
 function rwApplyValues(node, values) {
     for (const w of node.widgets || []) {
-        if (rwIsValueWidget(w) && w.name && Object.prototype.hasOwnProperty.call(values, w.name)) {
-            w.value = values[w.name];
+        if (!rwIsValueWidget(w) || !w.name) continue;
+        // 3.1.0 and earlier saved a swapped widget as `<name>#1` on newer frontends
+        const key = [w.name, w.name + "#1"].find((k) => Object.prototype.hasOwnProperty.call(values, k));
+        if (key) w.value = values[key];
+    }
+}
+
+// A parameter that changes between a plain number and a toggle plus `<name>_value` keeps its
+// name, so an older workflow loads a boolean into the number, or a number into the toggle.
+function rwConvertToggledNumbers(node, inputs) {
+    for (const w of node.widgets || []) {
+        const value = node.widgets.find((x) => x.name === w.name + "_value");
+        const type = w.type === RW_HIDDEN ? w._rwType : w.type;
+        if (type === "number" && typeof w.value === "boolean") {
+            const fallback = inputs[w.name]?.[1]?.default ?? w.options?.min ?? 0;
+            w.value = w.value && typeof value?.value === "number" ? value.value : fallback;
+        } else if (type === "toggle" && typeof w.value === "number") {
+            if (value) value.value = w.value;
+            w.value = value ? true : !!w.value;
         }
     }
 }
@@ -752,10 +773,9 @@ app.registerExtension({
             const r = onConfigure?.apply(this, arguments);
             try {
                 const values = info?.[RW_VALUES] || rwValuesFromPhantomSlots(this, info?.widgets_values);
-                if (values) {
-                    rwApplyValues(this, values);
-                    if (this._rwCats) rwSync(this);
-                }
+                if (values) rwApplyValues(this, values);
+                rwConvertToggledNumbers(this, { ...nodeData.input?.required, ...nodeData.input?.optional });
+                if (values && this._rwCats) rwSync(this);
             } catch (e) {
                 console.error("[Runware] configure error", e);
             }
