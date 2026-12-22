@@ -595,14 +595,24 @@ function rwAddSections(node) {
     const widgets = node.widgets.filter((w) => w.type !== "rw_header");
     const defHidden = rwDefHiddenWidgets(node);
     const out = [];
-    let last = null;
+    const empty = new Set();
+    let last = null, header = null;
     for (const w of widgets) {
         const cat = node._rwCats[w.name];
-        if (cat && cat !== last && !defHidden.has(w)) {
-            out.push(rwHeader(cat));
+        if (cat && cat !== last) {
+            header = rwHeader(cat);
+            empty.add(header);
+            out.push(header);
             last = cat;
         }
+        if (!defHidden.has(w)) empty.delete(header);
         out.push(w);
+    }
+    // A header with only hidden widgets under it is not drawn but keeps its slot, which
+    // rwValuesFromPhantomSlots counts to read the values of an older workflow.
+    for (const h of empty) {
+        h.computeSize = () => [0, -4];
+        h.draw = () => {};
     }
     node.widgets = out;
 }
