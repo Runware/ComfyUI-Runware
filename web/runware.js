@@ -511,9 +511,11 @@ function rwSync(node) {
     // A `size` dropdown set to a resolution tier sends that instead of width/height, so
     // hide the (now ignored) dimension widgets on the free-dimension models that keep them.
     const size = byName["size"];
-    const sizeHidesDims = size && typeof size.value === "string" && size.value.endsWith("(from input)");
+    const sizeHidesDims = size && !defHidden.has(size) && typeof size.value === "string" && size.value.endsWith("(from input)");
     for (const w of node.widgets) {
-        if (w.type === "rw_header" || defHidden.has(w)) continue;
+        if (w.type === "rw_header") continue;
+        // rwSetComboWidget swaps a widget for a new one, which comes up visible
+        if (defHidden.has(w)) { rwHide(w); continue; }
         let hidden = offParents.some((p) => w.name !== p && w.name.startsWith(p));
         if (!hidden && sizeHidesDims && (w.name === "width" || w.name === "height")) hidden = true;
         if (!hidden && w.name.endsWith("_value")) {
@@ -591,11 +593,12 @@ function rwHeader(label) {
 function rwAddSections(node) {
     if (!node.widgets || !node._rwCats) return;
     const widgets = node.widgets.filter((w) => w.type !== "rw_header");
+    const defHidden = rwDefHiddenWidgets(node);
     const out = [];
     let last = null;
     for (const w of widgets) {
         const cat = node._rwCats[w.name];
-        if (cat && cat !== last) {
+        if (cat && cat !== last && !defHidden.has(w)) {
             out.push(rwHeader(cat));
             last = cat;
         }
