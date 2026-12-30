@@ -739,8 +739,9 @@ function rwApplyValues(node, values) {
     }
 }
 
-// A parameter that changes between a plain number and a toggle plus `<name>_value` keeps its
-// name, so an older workflow loads a boolean into the number, or a number into the toggle.
+// A parameter that changes between a plain number or a list and a toggle plus `<name>_value` keeps
+// its name, so an older workflow loads a boolean into the number or the list, or a number into the
+// toggle.
 function rwConvertToggledNumbers(node, inputs) {
     for (const w of node.widgets || []) {
         const value = node.widgets.find((x) => x.name === w.name + "_value");
@@ -748,6 +749,10 @@ function rwConvertToggledNumbers(node, inputs) {
         if (type === "number" && typeof w.value === "boolean") {
             const fallback = inputs[w.name]?.[1]?.default ?? w.options?.min ?? 0;
             w.value = w.value && typeof value?.value === "number" ? value.value : fallback;
+        } else if (type === "combo" && typeof w.value === "boolean") {
+            const [choices, options] = inputs[w.name] ?? [];
+            const saved = w.value ? value?.value : undefined;
+            w.value = choices?.includes?.(saved) ? saved : options?.default ?? choices?.[0];
         } else if (type === "toggle" && typeof w.value === "number") {
             if (value) value.value = w.value;
             w.value = value ? true : !!w.value;

@@ -298,14 +298,15 @@ def _strip_unsupported_fields(request: dict[str, Any], socket_fields: dict[str, 
     of every model's fields, so it can produce more than a given model accepts: array features
     (ControlNet/IP-Adapter/LoRA) strip per item, single-object features (Speech) strip the object."""
     for slot, allowed in socket_fields.items():
-        value = request.get(slot)
-        if isinstance(value, list):
-            request[slot] = [
-                {k: v for k, v in item.items() if k in allowed} if isinstance(item, dict) else item
-                for item in value
-            ]
-        elif isinstance(value, dict):
-            request[slot] = {k: v for k, v in value.items() if k in allowed}
+        for holder in (request, request.get("inputs") or {}):  # reference groups live under `inputs`
+            value = holder.get(slot)
+            if isinstance(value, list):
+                holder[slot] = [
+                    {k: v for k, v in item.items() if k in allowed} if isinstance(item, dict) else item
+                    for item in value
+                ]
+            elif isinstance(value, dict):
+                holder[slot] = {k: v for k, v in value.items() if k in allowed}
 
 
 def _run_info(results: list[dict[str, Any]]) -> str:
@@ -579,6 +580,14 @@ class _RunwareBuilder:
     def INPUT_TYPES(cls) -> dict[str, Any]:
         return cls._INPUT_TYPES
 
+    # ComfyUI refuses a value that is not in the dropdown the catalog declares, except for the
+    # inputs named here. These lists change with the model the builder feeds, and the catalog holds
+    # only one of them, so the check would refuse most models' own values. The API does it instead.
+    @classmethod
+    def VALIDATE_INPUTS(cls, model: Any = None, voice: Any = None, language: Any = None,
+                        type: Any = None) -> bool:  # noqa: A002
+        return True
+
     def build(self, **kwargs: Any) -> tuple[Any]:
         chain = kwargs.pop(self.SLOT, None) if self.IS_ARRAY else None
         advanced = kwargs.pop("advanced_json", "") or ""
@@ -596,10 +605,10 @@ class _RunwareBuilder:
         complete = all(item.get(f) not in (None, "", [], {}) for f in self.REQUIRED)
         if self.IS_ARRAY:
             items = list(chain) if isinstance(chain, list) else []
-            if complete:
+            if complete and item:
                 items.append(item)
             return (items or None,)
-        return (item if complete else None,)
+        return (item if complete and item else None,)
 
 
 # ----------------------------------------------------------------------- upload utility
